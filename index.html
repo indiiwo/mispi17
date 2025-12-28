@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>ULTIMATE CULTURE | Vue.js</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@2.6.14/dist/vue.js"></script>
+    <style>
+        body { font-family: Arial; margin: 40px; background: #f5f0e6; }
+        .app { max-width: 800px; margin: 0 auto; }
+        .coffee-item { 
+            background: white; 
+            padding: 20px; 
+            margin: 15px 0; 
+            border-radius: 10px;
+            border-left: 5px solid #8b7355;
+        }
+        .sale { border-color: #ff6b6b; }
+        .in-cart { background: #f5e6ca; }
+        button { 
+            padding: 10px 15px; 
+            margin: 5px; 
+            background: #8b7355; 
+            color: white; 
+            border: none; 
+            cursor: pointer;
+        }
+        .controls { margin: 20px 0; }
+        .cart { 
+            background: white; 
+            padding: 20px; 
+            margin-top: 30px;
+            border-radius: 10px;
+        }
+        input, select { padding: 8px; margin: 5px; }
+        .highlight { animation: pulse 0.5s; }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+        .component { border: 2px dashed #d4a574; padding: 15px; margin: 15px 0; }
+    </style>
+</head>
+<body>
+    <div id="app" class="app">
+        <h2>ULTIMATE CULTURE - Vue.js магазин</h2>
+        
+        <!-- 1. ДИРЕКТИВЫ И СВЯЗЫВАНИЕ -->
+        <div class="controls">
+            <input v-model="search" placeholder="Поиск кофе...">
+            <button @click="sortByPrice">Сортировать по цене</button>
+            <button @click="showOnlyOnSale = !showOnlyOnSale">
+                {{ showOnlyOnSale ? 'Все кофе' : 'Только акции' }}
+            </button>
+            <p>Найдено: {{ filteredCoffees.length }} из {{ coffees.length }}</p>
+        </div>
+        
+        <!-- 2. УСЛОВИЯ v-if -->
+        <div v-if="filteredCoffees.length === 0" style="color: #ff6b6b; padding: 20px;">
+            Кофе не найдено 😞
+        </div>
+        
+        <!-- 3. ЦИКЛЫ v-for -->
+        <div class="coffee-item" 
+             v-for="coffee in filteredCoffees" 
+             :key="coffee.id"
+             :class="{ 'sale': coffee.onSale, 'in-cart': isInCart(coffee.id) }">
+            <h3>{{ coffee.name }}</h3>
+            <p>{{ coffee.description }}</p>
+            
+            <!-- 4. СВЯЗЫВАНИЕ КЛАССОВ -->
+            <p :class="coffee.price > 1500 ? 'price-high' : 'price-normal'">
+                Цена: <strong>{{ coffee.price }}₽</strong>
+                <span v-if="coffee.onSale" style="color: #ff6b6b; margin-left: 10px;">
+                    🔥 АКЦИЯ!
+                </span>
+            </p>
+            
+            <!-- 5. ОБРАБОТКА СОБЫТИЙ -->
+            <button @click="addToCart(coffee)" :disabled="isInCart(coffee.id)">
+                {{ isInCart(coffee.id) ? 'В корзине' : 'В корзину' }}
+            </button>
+            <button @click="coffee.showDetails = !coffee.showDetails">
+                {{ coffee.showDetails ? 'Скрыть' : 'Подробнее' }}
+            </button>
+            
+            <!-- 6. УСЛОВИЯ v-show -->
+            <div v-show="coffee.showDetails" style="margin-top: 10px; padding: 10px; background: #f9f5f0;">
+                <p><strong>Страна:</strong> {{ coffee.country }}</p>
+                <p><strong>Степень обжарки:</strong> {{ coffee.roast }}</p>
+            </div>
+        </div>
+        
+        <!-- 7. КОМПОНЕНТ КОРЗИНЫ -->
+        <cart-component :items="cart" :total="cartTotal"></cart-component>
+        
+        <!-- 8. ФОРМА ДОБАВЛЕНИЯ КОФЕ (компонент) -->
+        <add-coffee-component @add-coffee="addNewCoffee"></add-coffee-component>
+        
+        <!-- 9. СВОЙСТВА И ВЫЧИСЛЯЕМЫЕ СВОЙСТВА -->
+        <div class="stats" style="margin-top: 20px; padding: 15px; background: white; border-radius: 10px;">
+            <h4>Статистика:</h4>
+            <p>Всего кофе: {{ coffees.length }}</p>
+            <p>В корзине: {{ cart.length }} на сумму {{ cartTotal }}₽</p>
+            <p>Средняя цена: {{ averagePrice }}₽</p>
+            <p>Акционных позиций: {{ saleItemsCount }}</p>
+        </div>
+        
+        <!-- 10. ПЕРЕКЛЮЧАТЕЛЬ ВИДОВ -->
+        <div style="margin-top: 20px;">
+            <button @click="viewMode = 'list'">Список</button>
+            <button @click="viewMode = 'grid'">Сетка</button>
+            <button @click="viewMode = 'table'">Таблица</button>
+            <p>Режим просмотра: {{ viewMode }}</p>
+        </div>
+    </div>
+
+    <script>
+        // 8. КОМПОНЕНТ КОРЗИНЫ
+        Vue.component('cart-component', {
+            props: ['items', 'total'],
+            template: `
+                <div class="cart component">
+                    <h3>🛒 Корзина ({{ items.length }})</h3>
+                    <div v-if="items.length === 0">
+                        Корзина пуста
+                    </div>
+                    <div v-else>
+                        <div v-for="item in items" :key="item.id" style="margin: 10px 0; padding: 10px; border-bottom: 1px solid #eee;">
+                            {{ item.name }} - {{ item.price }}₽
+                            <button @click="$emit('remove-item', item.id)" style="float: right; background: #ff6b6b;">
+                                Удалить
+                            </button>
+                        </div>
+                        <hr>
+                        <h4>Итого: {{ total }}₽</h4>
+                        <button @click="$emit('clear-cart')" style="background: #ff6b6b;">
+                            Очистить корзину
+                        </button>
+                        <button @click="$emit('checkout')" style="background: #4CAF50;">
+                            Оформить заказ
+                        </button>
+                    </div>
+                </div>
+            `
+        });
+        
+        // 9. КОМПОНЕНТ ДОБАВЛЕНИЯ КОФЕ
+        Vue.component('add-coffee-component', {
+            data() {
+                return {
+                    newCoffee: {
+                        name: '',
+                        description: '',
+                        price: 0,
+                        country: 'Колумбия',
+                        roast: 'Средняя'
+                    }
+                };
+            },
+            template: `
+                <div class="component">
+                    <h3>➕ Добавить новый кофе</h3>
+                    <input v-model="newCoffee.name" placeholder="Название">
+                    <input v-model="newCoffee.description" placeholder="Описание">
+                    <input v-model.number="newCoffee.price" type="number" placeholder="Цена">
+                    <select v-model="newCoffee.country">
+                        <option>Колумбия</option>
+                        <option>Эфиопия</option>
+                        <option>Бразилия</option>
+                        <option>Вьетнам</option>
+                    </select>
+                    <select v-model="newCoffee.roast">
+                        <option>Светлая</option>
+                        <option>Средняя</option>
+                        <option>Тёмная</option>
+                    </select>
+                    <button @click="addCoffee" :disabled="!isValid">
+                        Добавить
+                    </button>
+                </div>
+            `,
+            computed: {
+                isValid() {
+                    return this.newCoffee.name && this.newCoffee.price > 0;
+                }
+            },
+            methods: {
+                addCoffee() {
+                    this.$emit('add-coffee', { ...this.newCoffee });
+                    this.newCoffee = {
+                        name: '',
+                        description: '',
+                        price: 0,
+                        country: 'Коломия',
+                        roast: 'Средняя'
+                    };
+                }
+            }
+        });
+        
+        // ОСНОВНОЕ ПРИЛОЖЕНИЕ VUE
+        new Vue({
+            el: '#app',
+            data: {
+                search: '',
+                showOnlyOnSale: false,
+                viewMode: 'list',
+                coffees: [
+                    { 
+                        id: 1, 
+                        name: 'Арабика Эфиопия', 
+                        description: 'Фруктовый вкус с цветочными нотами',
+                        price: 1499,
+                        country: 'Эфиопия',
+                        roast: 'Светлая',
+                        onSale: true,
+                        showDetails: false
+                    },
+                    { 
+                        id: 2, 
+                        name: 'Робуста Вьетнам', 
+                        description: 'Крепкий, с шоколадным послевкусием',
+                        price: 899,
+                        country: 'Вьетнам',
+                        roast: 'Тёмная',
+                        onSale: false,
+                        showDetails: false
+                    },
+                    { 
+                        id: 3, 
+                        name: 'Колумбия Супремо', 
+                        description: 'Сбалансированный, карамельные ноты',
+                        price: 1299,
+                        country: 'Колумбия',
+                        roast: 'Средняя',
+                        onSale: true,
+                        showDetails: false
+                    },
+                    { 
+                        id: 4, 
+                        name: 'Бразилия Сантос', 
+                        description: 'Ореховый, с нотами молочного шоколада',
+                        price: 1199,
+                        country: 'Бразилия',
+                        roast: 'Средняя',
+                        onSale: false,
+                        showDetails: false
+                    }
+                ],
+                cart: []
+            },
+            computed: {
+                // 7. ВЫЧИСЛЯЕМЫЕ СВОЙСТВА
+                filteredCoffees() {
+                    let filtered = this.coffees;
+                    
+                    // Фильтрация по поиску
+                    if (this.search) {
+                        filtered = filtered.filter(coffee => 
+                            coffee.name.toLowerCase().includes(this.search.toLowerCase()) ||
+                            coffee.description.toLowerCase().includes(this.search.toLowerCase())
+                        );
+                    }
+                    
+                    // Фильтрация по акциям
+                    if (this.showOnlyOnSale) {
+                        filtered = filtered.filter(coffee => coffee.onSale);
+                    }
+                    
+                    return filtered;
+                },
+                
+                cartTotal() {
+                    return this.cart.reduce((total, item) => total + item.price, 0);
+                },
+                
+                averagePrice() {
+                    if (this.coffees.length === 0) return 0;
+                    const total = this.coffees.reduce((sum, coffee) => sum + coffee.price, 0);
+                    return Math.round(total / this.coffees.length);
+                },
+                
+                saleItemsCount() {
+                    return this.coffees.filter(coffee => coffee.onSale).length;
+                }
+            },
+            methods: {
+                // 5. МЕТОДЫ ОБРАБОТКИ СОБЫТИЙ
+                addToCart(coffee) {
+                    if (!this.isInCart(coffee.id)) {
+                        this.cart.push({
+                            id: coffee.id,
+                            name: coffee.name,
+                            price: coffee.price
+                        });
+                        // Анимация
+                        coffee.showDetails = false;
+                    }
+                },
+                
+                removeFromCart(id) {
+                    this.cart = this.cart.filter(item => item.id !== id);
+                },
+                
+                isInCart(id) {
+                    return this.cart.some(item => item.id === id);
+                },
+                
+                sortByPrice() {
+                    this.coffees.sort((a, b) => a.price - b.price);
+                },
+                
+                clearCart() {
+                    this.cart = [];
+                },
+                
+                checkout() {
+                    alert(`Заказ оформлен! Сумма: ${this.cartTotal}₽`);
+                    this.clearCart();
+                },
+                
+                // 9. ДОБАВЛЕНИЕ НОВОГО КОФЕ
+                addNewCoffee(newCoffee) {
+                    const newId = Math.max(...this.coffees.map(c => c.id)) + 1;
+                    this.coffees.push({
+                        id: newId,
+                        ...newCoffee,
+                        onSale: false,
+                        showDetails: false
+                    });
+                    alert(`Кофе "${newCoffee.name}" добавлен!`);
+                }
+            },
+            // 10. ХУКИ ЖИЗНЕННОГО ЦИКЛА
+            mounted() {
+                console.log('Приложение Vue загружено!');
+            }
+        });
+    </script>
+</body>
+</html>
